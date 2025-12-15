@@ -54,7 +54,7 @@ class SettingsScreen extends StatelessWidget {
   void _showThemeDialog(BuildContext context) {
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           title: const Text('اختر المظهر'),
           content: Consumer<SettingsProvider>(
@@ -62,37 +62,49 @@ class SettingsScreen extends StatelessWidget {
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  RadioListTile<ThemeMode>(
+                  ListTile(
                     title: const Text('فاتح'),
-                    value: ThemeMode.light,
-                    groupValue: provider.themeMode,
-                    onChanged: (value) {
-                      if (value != null) {
-                        provider.setThemeMode(value);
-                      }
-                      Navigator.pop(context);
+                    leading: Radio<ThemeMode>(
+                      value: ThemeMode.light,
+                      groupValue: provider.themeMode,
+                      onChanged: (value) {
+                        if (value != null) provider.setThemeMode(value);
+                        Navigator.pop(dialogContext);
+                      },
+                    ),
+                    onTap: () {
+                      provider.setThemeMode(ThemeMode.light);
+                      Navigator.pop(dialogContext);
                     },
                   ),
-                  RadioListTile<ThemeMode>(
+                  ListTile(
                     title: const Text('داكن'),
-                    value: ThemeMode.dark,
-                    groupValue: provider.themeMode,
-                    onChanged: (value) {
-                      if (value != null) {
-                        provider.setThemeMode(value);
-                      }
-                      Navigator.pop(context);
+                    leading: Radio<ThemeMode>(
+                      value: ThemeMode.dark,
+                      groupValue: provider.themeMode,
+                      onChanged: (value) {
+                        if (value != null) provider.setThemeMode(value);
+                        Navigator.pop(dialogContext);
+                      },
+                    ),
+                    onTap: () {
+                      provider.setThemeMode(ThemeMode.dark);
+                      Navigator.pop(dialogContext);
                     },
                   ),
-                  RadioListTile<ThemeMode>(
+                  ListTile(
                     title: const Text('النظام'),
-                    value: ThemeMode.system,
-                    groupValue: provider.themeMode,
-                    onChanged: (value) {
-                      if (value != null) {
-                        provider.setThemeMode(value);
-                      }
-                      Navigator.pop(context);
+                    leading: Radio<ThemeMode>(
+                      value: ThemeMode.system,
+                      groupValue: provider.themeMode,
+                      onChanged: (value) {
+                        if (value != null) provider.setThemeMode(value);
+                        Navigator.pop(dialogContext);
+                      },
+                    ),
+                    onTap: () {
+                      provider.setThemeMode(ThemeMode.system);
+                      Navigator.pop(dialogContext);
                     },
                   ),
                 ],

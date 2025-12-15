@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -6,97 +7,17 @@ import 'package:provider/provider.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:uuid/uuid.dart';
+import 'package:permission_handler/permission_handler.dart';
+
 import 'package:myapp/settings_provider.dart';
 import 'package:myapp/settings_screen.dart';
+import 'package:myapp/storage_service.dart';
+import 'package:myapp/statistics_screen.dart'; 
+
 
 // =============================================================================
-// 1. MODELS (نماذج البيانات)
-// =============================================================================
-
-enum TaskType { routine, medicine, appointment }
-
-class TaskModel {
-  final int? id;
-  final String title;
-  final String? description;
-  final DateTime time;
-  final TaskType type;
-  final bool isCompleted;
-
-  TaskModel({
-    this.id,
-    required this.title,
-    this.description,
-    required this.time,
-    required this.type,
-    this.isCompleted = false,
-  });
-
-  // إنشاء نسخة معدلة من الكائن
-  TaskModel copyWith({
-    int? id,
-    String? title,
-    String? description,
-    DateTime? time,
-    TaskType? type,
-    bool? isCompleted,
-  }) {
-    return TaskModel(
-      id: id ?? this.id,
-      title: title ?? this.title,
-      description: description ?? this.description,
-      time: time ?? this.time,
-      type: type ?? this.type,
-      isCompleted: isCompleted ?? this.isCompleted,
-    );
-  }
-}
-
-// =============================================================================
-// 2. DATABASE HELPER (محاكاة قاعدة البيانات)
-// =============================================================================
-
-class DatabaseHelper {
-  static final DatabaseHelper instance = DatabaseHelper._init();
-  DatabaseHelper._init();
-
-  // قائمة وهمية في الذاكرة (بديلة لـ SQLite للتوافق مع DartPad)
-  final List<TaskModel> _inMemoryTasks = [];
-  int _nextId = 1;
-
-  Future<int> create(TaskModel task) async {
-    final TaskModel taskWithId = task.copyWith(id: _nextId++);
-    _inMemoryTasks.add(taskWithId);
-    return taskWithId.id!;
-  }
-
-  Future<List<TaskModel>> readAllTasks() async {
-    // ترتيب المهام حسب الوقت
-    _inMemoryTasks.sort((a, b) => a.time.compareTo(b.time));
-    return List.from(_inMemoryTasks);
-  }
-
-  Future<int> update(TaskModel task) async {
-    final index = _inMemoryTasks.indexWhere((t) => t.id == task.id);
-    if (index != -1) {
-      _inMemoryTasks[index] = task;
-      return 1;
-    }
-    return 0;
-  }
-
-  Future<int> delete(int id) async {
-    final index = _inMemoryTasks.indexWhere((t) => t.id == id);
-    if (index != -1) {
-      _inMemoryTasks.removeAt(index);
-      return 1;
-    }
-    return 0;
-  }
-}
-
-// =============================================================================
-// 3. NOTIFICATION SERVICE (خدمة الإشعارات)
+// 3. NOTIFICATION SERVICE
 // =============================================================================
 
 class NotificationService {
@@ -111,38 +32,25 @@ class NotificationService {
   final FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
 
   Future<void> init() async {
-    final AndroidInitializationSettings initializationSettingsAndroid =
+    const AndroidInitializationSettings initializationSettingsAndroid =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
-    final DarwinInitializationSettings initializationSettingsDarwin =
+    const DarwinInitializationSettings initializationSettingsDarwin =
         DarwinInitializationSettings();
 
-    final InitializationSettings initializationSettings = InitializationSettings(
+    const InitializationSettings initializationSettings = InitializationSettings(
       android: initializationSettingsAndroid,
       iOS: initializationSettingsDarwin,
     );
 
     await flutterLocalNotificationsPlugin.initialize(initializationSettings);
-
-    // Request notification permissions for Android 13+ and iOS
     await requestPermissions();
-
   }
 
   Future<void> requestPermissions() async {
-    final androidPlugin = flutterLocalNotificationsPlugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-    if (androidPlugin != null) {
-      await androidPlugin.requestNotificationsPermission();
+    if (await Permission.notification.isDenied) {
+      await Permission.notification.request();
     }
-
-    await flutterLocalNotificationsPlugin
-        .resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin>()
-        ?.requestPermissions(
-          alert: true,
-          badge: true,
-          sound: true,
-        );
   }
 
   Future<void> scheduleNotification(int id, String title, String body, DateTime scheduledTime) async {
@@ -153,7 +61,7 @@ class NotificationService {
       title,
       body,
       tz.TZDateTime.from(scheduledTime, tz.local),
-      NotificationDetails(
+      const NotificationDetails(
         android: AndroidNotificationDetails(
           'life_tracker_channel',
           'التنبيهات اليومية',
@@ -172,89 +80,107 @@ class NotificationService {
 }
 
 // =============================================================================
-// 4. PROVIDER (إدارة الحالة)
+// 4. PROVIDER
 // =============================================================================
 
 class TaskProvider with ChangeNotifier {
-  List<TaskModel> _tasks = [];
+  final _storageService = StorageService();
+  final _uuid = const Uuid();
+
+  List<Task> _tasks = [];
   bool _isLoading = true;
 
-  List<TaskModel> get tasks => _tasks;
+  List<Task> get tasks => _tasks;
   bool get isLoading => _isLoading;
 
-  List<TaskModel> get routineTasks => _tasks.where((t) => t.type == TaskType.routine).toList();
-  List<TaskModel> get medicineTasks => _tasks.where((t) => t.type == TaskType.medicine).toList();
-  List<TaskModel> get appointmentTasks => _tasks.where((t) => t.type == TaskType.appointment).toList();
+  List<Task> get routineTasks => _tasks.where((t) => t.type == TaskType.routine).toList();
+  List<Task> get medicineTasks => _tasks.where((t) => t.type == TaskType.medicine).toList();
+  List<Task> get appointmentTasks => _tasks.where((t) => t.type == TaskType.appointment).toList();
 
   TaskProvider() {
-    _fetchTasks();
+    loadTasks();
+  }
+  
+  Future<void> _saveTasks() async {
+    await _storageService.saveTasks(_tasks);
   }
 
-  Future<void> _fetchTasks() async {
+  Future<void> loadTasks() async {
     _isLoading = true;
     notifyListeners();
-    _tasks = await DatabaseHelper.instance.readAllTasks();
+    _tasks = await _storageService.loadTasks();
+    _tasks.sort((a, b) => a.time.compareTo(b.time));
     _isLoading = false;
     notifyListeners();
   }
 
-  // إضافة مهمة جديدة
   Future<void> addTask(String title, String? desc, DateTime time, TaskType type) async {
-    final newTask = TaskModel(
+    final newTask = Task(
+      id: _uuid.v4(),
       title: title,
       description: desc,
       time: time,
       type: type,
     );
 
-    final id = await DatabaseHelper.instance.create(newTask);
-    
-    // جدولة الإشعار
+    _tasks.add(newTask);
+    _tasks.sort((a, b) => a.time.compareTo(b.time));
+
     await NotificationService().scheduleNotification(
-      id, 
+      newTask.id.hashCode,
       _getTypeName(type), 
       'حان موعد: $title', 
       time
     );
 
-    await _fetchTasks();
+    await _saveTasks();
+    notifyListeners();
   }
 
-  // تحديث مهمة موجودة
-  Future<void> updateTask(TaskModel task) async {
-    await DatabaseHelper.instance.update(task);
-    
-    // إعادة جدولة الإشعار (إلغاء القديم وإنشاء جديد بالوقت الجديد)
-    await NotificationService().cancelNotification(task.id!);
-    if (!task.isCompleted) {
-       await NotificationService().scheduleNotification(
-        task.id!, 
-        _getTypeName(task.type), 
-        'تذكير معدل: ${task.title}', 
-        task.time
-      );
+  Future<void> updateTask(Task task) async {
+    final index = _tasks.indexWhere((t) => t.id == task.id);
+    if (index != -1) {
+      _tasks[index] = task;
+      _tasks.sort((a, b) => a.time.compareTo(b.time));
+
+      await NotificationService().cancelNotification(task.id.hashCode);
+      if (!task.isCompleted) {
+         await NotificationService().scheduleNotification(
+          task.id.hashCode, 
+          _getTypeName(task.type), 
+          'تذكير معدل: ${task.title}', 
+          task.time
+        );
+      }
+
+      await _saveTasks();
+      notifyListeners();
     }
-
-    await _fetchTasks();
   }
 
-  Future<void> toggleComplete(TaskModel task) async {
+  Future<void> toggleComplete(Task task) async {
     final updatedTask = task.copyWith(isCompleted: !task.isCompleted);
-    await DatabaseHelper.instance.update(updatedTask);
+    final index = _tasks.indexWhere((t) => t.id == task.id);
+     if (index != -1) {
+      _tasks[index] = updatedTask;
 
-    if (updatedTask.isCompleted) {
-      await NotificationService().cancelNotification(task.id!);
-    } else {
-      await NotificationService().scheduleNotification(
-          task.id!, _getTypeName(task.type), 'تذكير: ${task.title}', task.time);
+      if (updatedTask.isCompleted) {
+        await NotificationService().cancelNotification(task.id.hashCode);
+      } else {
+        await NotificationService().scheduleNotification(
+            task.id.hashCode, _getTypeName(task.type), 'تذكير: ${task.title}', task.time);
+      }
+      
+      await _saveTasks();
+      notifyListeners();
     }
-    await _fetchTasks();
   }
 
-  Future<void> deleteTask(int id) async {
-    await DatabaseHelper.instance.delete(id);
-    await NotificationService().cancelNotification(id);
-    await _fetchTasks();
+  Future<void> deleteTask(String id) async {
+    await NotificationService().cancelNotification(id.hashCode);
+    _tasks.removeWhere((t) => t.id == id);
+    await _saveTasks();
+    notifyListeners();
   }
 
   String _getTypeName(TaskType type) {
@@ -275,7 +201,7 @@ class TaskProvider with ChangeNotifier {
 }
 
 // =============================================================================
-// 5. UI (واجهة المستخدم)
+// 5. UI (واجهة المستخدم المحدثة بالكامل)
 // =============================================================================
 
 void main() async {
@@ -305,19 +231,17 @@ class MyApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           title: 'مدير حياتي',
           themeMode: settingsProvider.themeMode,
-          // دعم اللغة العربية
           builder: (context, child) {
             return Directionality(textDirection: TextDirection.rtl, child: child!);
           },
           theme: ThemeData(
             useMaterial3: true,
             colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF00695C), // Teal
+              seedColor: const Color(0xFF00695C),
               primary: const Color(0xFF00695C),
-              secondary: const Color(0xFFE65100), // Orange
+              secondary: const Color(0xFFE65100),
               tertiary: const Color(0xFF4DB6AC),
-              surface: Colors.white,
-              background: const Color(0xFFF5F5F5),
+              surface: const Color(0xFFF5F5F5),
               brightness: Brightness.light,
             ),
             textTheme: GoogleFonts.cairoTextTheme(),
@@ -403,7 +327,7 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
   }
 
   @override
@@ -440,6 +364,7 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
             Tab(icon: Icon(Icons.loop), text: 'روتين'),
             Tab(icon: Icon(Icons.medication), text: 'أدوية'),
             Tab(icon: Icon(Icons.event), text: 'مواعيد'),
+            Tab(icon: Icon(Icons.show_chart), text: 'إحصائياتي'),
           ],
         ),
       ),
@@ -454,6 +379,7 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
               TasksList(tasks: provider.routineTasks, type: TaskType.routine),
               TasksList(tasks: provider.medicineTasks, type: TaskType.medicine),
               TasksList(tasks: provider.appointmentTasks, type: TaskType.appointment),
+              const StatisticsScreen(),
             ],
           );
         },
@@ -465,7 +391,7 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
     );
   }
 
-  void _showTaskDialog(BuildContext context, {TaskModel? taskToEdit}) {
+  void _showTaskDialog(BuildContext context, {Task? taskToEdit}) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -485,7 +411,7 @@ class _HomePageState extends State<HomePage> with SingleTickerProviderStateMixin
 }
 
 class TasksList extends StatelessWidget {
-  final List<TaskModel> tasks;
+  final List<Task> tasks;
   final TaskType type;
 
   const TasksList({super.key, required this.tasks, required this.type});
@@ -513,7 +439,7 @@ class TasksList extends StatelessWidget {
 }
 
 class TaskCardWidget extends StatelessWidget {
-  final TaskModel task;
+  final Task task;
 
   const TaskCardWidget({super.key, required this.task});
 
@@ -552,13 +478,9 @@ class TaskCardWidget extends StatelessWidget {
           ),
         );
       },
-      onDismissed: (_) => provider.deleteTask(task.id!),
+      onDismissed: (_) => provider.deleteTask(task.id),
       child: GestureDetector(
         onLongPress: () {
-          // فتح نافذة التعديل عند الضغط المطول
-           // نحتاج للوصول للدالة الموجودة في State الخاص بـ HomePage
-           // الحل الأبسط هنا هو إعادة استخدام الكود أو تمرير callback
-           // سأستخدم طريقة simple للوصول:
            showModalBottomSheet(
               context: context,
               isScrollControlled: true,
@@ -570,7 +492,7 @@ class TaskCardWidget extends StatelessWidget {
                     color: Theme.of(context).colorScheme.surface,
                     borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
                   ),
-                  child: AddTaskForm(taskToEdit: task), // نمرر المهمة للتعديل
+                  child: AddTaskForm(taskToEdit: task),
                 ),
               ),
             );
@@ -581,7 +503,6 @@ class TaskCardWidget extends StatelessWidget {
             padding: const EdgeInsets.all(12.0),
             child: Row(
               children: [
-                // زر الإتمام
                 InkWell(
                   onTap: () => provider.toggleComplete(task),
                   child: Container(
@@ -597,7 +518,6 @@ class TaskCardWidget extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 16),
-                // التفاصيل
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -645,11 +565,11 @@ class TaskCardWidget extends StatelessWidget {
 }
 
 // =============================================================================
-// 6. ADD/EDIT TASK FORM (نموذج الإضافة والتعديل)
+// 6. ADD/EDIT TASK FORM
 // =============================================================================
 
 class AddTaskForm extends StatefulWidget {
-  final TaskModel? taskToEdit;
+  final Task? taskToEdit;
   const AddTaskForm({super.key, this.taskToEdit});
 
   @override
@@ -668,7 +588,6 @@ class _AddTaskFormState extends State<AddTaskForm> {
   @override
   void initState() {
     super.initState();
-    // إذا كان تعديل، نملأ البيانات من المهمة، وإلا نستخدم القيم الافتراضية
     final t = widget.taskToEdit;
     _titleController = TextEditingController(text: t?.title ?? '');
     _descController = TextEditingController(text: t?.description ?? '');
@@ -717,7 +636,6 @@ class _AddTaskFormState extends State<AddTaskForm> {
             ),
             const SizedBox(height: 20),
             
-            // اختيار النوع
             Text('النوع:', style: GoogleFonts.cairo(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             Row(
@@ -759,7 +677,6 @@ class _AddTaskFormState extends State<AddTaskForm> {
             ),
             const SizedBox(height: 20),
             
-            // اختيار التاريخ والوقت
             Row(
               children: [
                 Expanded(
@@ -768,13 +685,13 @@ class _AddTaskFormState extends State<AddTaskForm> {
                       final picked = await showDatePicker(
                         context: context,
                         initialDate: _selectedDate,
-                        firstDate: DateTime.now().subtract(const Duration(days: 365)), // السماح بتعديل تواريخ قديمة
+                        firstDate: DateTime.now().subtract(const Duration(days: 365)),
                         lastDate: DateTime(2100),
                       );
                       if (picked != null) setState(() => _selectedDate = picked);
                     },
                     icon: const Icon(Icons.calendar_today),
-                    label: Text(intl.DateFormat('MM/dd').format(_selectedDate)),
+                    label: Text(intl.DateFormat('yyyy/MM/dd').format(_selectedDate)),
                     style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
                   ),
                 ),
@@ -820,10 +737,8 @@ class _AddTaskFormState extends State<AddTaskForm> {
       final provider = Provider.of<TaskProvider>(context, listen: false);
 
       if (widget.taskToEdit == null) {
-        // إضافة جديد
         provider.addTask(_titleController.text, _descController.text, dateTime, _selectedType);
       } else {
-        // تحديث الحالي
         final updatedTask = widget.taskToEdit!.copyWith(
           title: _titleController.text,
           description: _descController.text,

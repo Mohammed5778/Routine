@@ -75,52 +75,64 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   void _showSoundDialog(BuildContext context) {
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           title: const Text('اختر صوت الإشعار'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              RadioListTile<String>(
+              ListTile(
                 title: const Text('افتراضي'),
-                value: 'default',
-                groupValue: _notificationSound,
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _notificationSound = value;
-                    });
+                leading: Radio<String>(
+                  value: 'default',
+                  groupValue: _notificationSound,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _notificationSound = value);
                     _saveSettings();
-                  }
-                  Navigator.pop(context);
+                    Navigator.pop(dialogContext);
+                  },
+                ),
+                onTap: () {
+                  setState(() => _notificationSound = 'default');
+                  _saveSettings();
+                  Navigator.pop(dialogContext);
                 },
               ),
-              RadioListTile<String>(
+              ListTile(
                 title: const Text('صوت 1'),
-                value: 'sound1',
-                groupValue: _notificationSound,
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _notificationSound = value;
-                    });
+                leading: Radio<String>(
+                  value: 'sound1',
+                  groupValue: _notificationSound,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _notificationSound = value);
                     _saveSettings();
-                  }
-                  Navigator.pop(context);
+                    Navigator.pop(dialogContext);
+                  },
+                ),
+                onTap: () {
+                  setState(() => _notificationSound = 'sound1');
+                  _saveSettings();
+                  Navigator.pop(dialogContext);
                 },
               ),
-              RadioListTile<String>(
+              ListTile(
                 title: const Text('صوت 2'),
-                value: 'sound2',
-                groupValue: _notificationSound,
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _notificationSound = value;
-                    });
+                leading: Radio<String>(
+                  value: 'sound2',
+                  groupValue: _notificationSound,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _notificationSound = value);
                     _saveSettings();
-                  }
-                  Navigator.pop(context);
+                    Navigator.pop(dialogContext);
+                  },
+                ),
+                onTap: () {
+                  setState(() => _notificationSound = 'sound2');
+                  _saveSettings();
+                  Navigator.pop(dialogContext);
                 },
               ),
             ],
@@ -133,52 +145,64 @@ class _NotificationSettingsScreenState extends State<NotificationSettingsScreen>
   void _showSnoozeDialog(BuildContext context) {
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           title: const Text('اختر مدة الغفوة'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              RadioListTile<int>(
+              ListTile(
                 title: const Text('5 دقائق'),
-                value: 5,
-                groupValue: _snoozeDuration,
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _snoozeDuration = value;
-                    });
+                leading: Radio<int>(
+                  value: 5,
+                  groupValue: _snoozeDuration,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _snoozeDuration = value);
                     _saveSettings();
-                  }
-                  Navigator.pop(context);
+                    Navigator.pop(dialogContext);
+                  },
+                ),
+                onTap: () {
+                  setState(() => _snoozeDuration = 5);
+                  _saveSettings();
+                  Navigator.pop(dialogContext);
                 },
               ),
-              RadioListTile<int>(
+              ListTile(
                 title: const Text('10 دقائق'),
-                value: 10,
-                groupValue: _snoozeDuration,
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _snoozeDuration = value;
-                    });
+                leading: Radio<int>(
+                  value: 10,
+                  groupValue: _snoozeDuration,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _snoozeDuration = value);
                     _saveSettings();
-                  }
-                  Navigator.pop(context);
+                    Navigator.pop(dialogContext);
+                  },
+                ),
+                onTap: () {
+                  setState(() => _snoozeDuration = 10);
+                  _saveSettings();
+                  Navigator.pop(dialogContext);
                 },
               ),
-              RadioListTile<int>(
+              ListTile(
                 title: const Text('15 دقيقة'),
-                value: 15,
-                groupValue: _snoozeDuration,
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _snoozeDuration = value;
-                    });
+                leading: Radio<int>(
+                  value: 15,
+                  groupValue: _snoozeDuration,
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setState(() => _snoozeDuration = value);
                     _saveSettings();
-                  }
-                  Navigator.pop(context);
+                    Navigator.pop(dialogContext);
+                  },
+                ),
+                onTap: () {
+                  setState(() => _snoozeDuration = 15);
+                  _saveSettings();
+                  Navigator.pop(dialogContext);
                 },
               ),
             ],
